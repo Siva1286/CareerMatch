@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+.venv/
+venv/
+.env
+.env.*
+
+# Django local files
+db.sqlite3
+media/
+staticfiles/
+
+# Frontend dependencies and build output
+node_modules/
+dist/
+
+# Local/editor files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
