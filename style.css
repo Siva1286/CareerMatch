@@ -1,0 +1,70 @@
+.nav-right {
+    display: flex;
+    gap: 20px;
+}
+header {
+    background-color:black;
+    
+    justify-content: space-between;
+    align-items: center;
+    display: flex;
+}
+header h1 {
+    color: white;
+}
+nav a {
+    color: white;
+    text-decoration: none;
+    font-weight: bold;
+    font-size: 15px;
+}
+
+nav a:hover {
+    text-decoration: underline;
+    color:yellow;
+}
+
+body {
+    font-family: Arial, sans-serif;
+    margin: 0;
+    padding: 0;
+    background-color: #f4f7f9;
+    color: #333;
+    text-align: center;
+    background-position: center;
+    background-size: cover;
+    background-attachment: scroll;
+    background-image: url("background.jpeg");
+ 
+ }
+ .fig{
+    display:flex;
+    gap:100px;
+    justify-content: center;
+
+ }
+
+ .fig figure {
+  margin: 100 auto; 
+  text-align: center; 
+}
+
+fieldset {
+    display: inline-block;
+    background-color: #ffffff;
+    border: 2px solid #0056b3;
+    border-radius: 8px;
+    padding: 25px 35px;
+    text-align: left;
+}
+
+form {
+    margin: 30px ;
+}
+
+label {
+    display: inline-block;
+    width: 170px;
+    font-weight: bold;
+    margin-bottom: 15px;
+}
