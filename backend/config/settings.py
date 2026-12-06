@@ -1,26 +1,50 @@
+
 """
 Django settings for CareerMatch-AI project.
 """
 
+import os
 from pathlib import Path
 
-# Project base directory
+import dj_database_url
+from dotenv import load_dotenv
+
+
+# ==========================================
+# BASE DIRECTORY AND ENVIRONMENT VARIABLES
+# ==========================================
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# Load backend/.env
+load_dotenv(BASE_DIR / ".env")
 
-# Security
-# Development key only. Replace it with an environment variable before deployment.
-SECRET_KEY = "django-insecure-careermatch-ai-development-key-change-before-deployment"
 
-DEBUG = True
+# ==========================================
+# SECURITY
+# ==========================================
+
+SECRET_KEY = os.getenv(
+    "SECRET_KEY",
+    "django-insecure-careermatch-development-key"
+)
+
+DEBUG = os.getenv("DEBUG", "True").lower() == "true"
 
 ALLOWED_HOSTS = [
-    "localhost",
-    "127.0.0.1",
+    host.strip()
+    for host in os.getenv(
+        "ALLOWED_HOSTS",
+        "localhost,127.0.0.1"
+    ).split(",")
+    if host.strip()
 ]
 
 
-# Applications
+# ==========================================
+# APPLICATIONS
+# ==========================================
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
@@ -33,12 +57,15 @@ INSTALLED_APPS = [
     "rest_framework",
     "corsheaders",
 
-    # CareerMatch-AI application
+    # CareerMatch application
     "jobmatcher",
 ]
 
 
-# Middleware
+# ==========================================
+# MIDDLEWARE
+# ==========================================
+
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -51,13 +78,19 @@ MIDDLEWARE = [
 ]
 
 
-# URL and server configuration
+# ==========================================
+# URL CONFIGURATION
+# ==========================================
+
 ROOT_URLCONF = "config.urls"
 
 WSGI_APPLICATION = "config.wsgi.application"
 
 
-# Templates
+# ==========================================
+# TEMPLATES
+# ==========================================
+
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
@@ -75,17 +108,34 @@ TEMPLATES = [
 ]
 
 
-# Database
-# SQLite is used for local development.
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+# ==========================================
+# DATABASE - SUPABASE POSTGRESQL
+# ==========================================
+
+DATABASE_URL = os.getenv("DATABASE_URL")
+
+if DATABASE_URL:
+    DATABASES = {
+        "default": dj_database_url.parse(
+            DATABASE_URL,
+            conn_max_age=600,
+            ssl_require=True,
+        )
     }
-}
+else:
+    # Fallback to SQLite if DATABASE_URL is not configured.
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / "db.sqlite3",
+        }
+    }
 
 
-# Password validation
+# ==========================================
+# PASSWORD VALIDATION
+# ==========================================
+
 AUTH_PASSWORD_VALIDATORS = [
     {
         "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
@@ -102,7 +152,10 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 
-# Internationalization
+# ==========================================
+# INTERNATIONALIZATION
+# ==========================================
+
 LANGUAGE_CODE = "en-us"
 
 TIME_ZONE = "Asia/Kolkata"
@@ -112,15 +165,24 @@ USE_I18N = True
 USE_TZ = True
 
 
-# Static files
+# ==========================================
+# STATIC FILES
+# ==========================================
+
 STATIC_URL = "static/"
 
 
-# Default primary key field type
+# ==========================================
+# DEFAULT PRIMARY KEY
+# ==========================================
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 
-# Django REST Framework
+# ==========================================
+# DJANGO REST FRAMEWORK
+# ==========================================
+
 REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.AllowAny",
@@ -128,18 +190,32 @@ REST_FRAMEWORK = {
 }
 
 
-# CORS
-# Allows the local React + Vite frontend to call the Django API.
+# ==========================================
+# CORS - REACT FRONTEND
+# ==========================================
+
+CORS_ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+        "CORS_ALLOWED_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173"
+    ).split(",")
+    if origin.strip()
+]
+
+
+# ==========================================
+# RESUME UPLOAD CONFIGURATION
+# ==========================================
+
+MEDIA_URL = "/media/"
+
+MEDIA_ROOT = BASE_DIR / "media"
+
+DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
+
+FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
 ]
-
-
-# Resume uploads
-MEDIA_URL = "/media/"
-MEDIA_ROOT = BASE_DIR / "media"
-
-# Maximum request and uploaded-file size: 10 MB
-DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
-FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
