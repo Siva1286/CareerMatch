@@ -1,0 +1,830 @@
+﻿
+========== .\frontend\src\App.jsx ==========
+
+import { useEffect, useState } from "react";
+import { api } from "./services/api";
+import "./index.css";
+
+function App() {
+  const [stats, setStats] = useState(null);
+  const [jobs, setJobs] = useState([]);
+  const [resumeFile, setResumeFile] = useState(null);
+  const [resumeText, setResumeText] = useState("");
+  const [recommendations, setRecommendations] = useState([]);
+  const [selectedJob, setSelectedJob] = useState("");
+  const [matchResult, setMatchResult] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [matching, setMatching] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    async function loadDashboard() {
+      try {
+        const [statsData, jobsData] = await Promise.all([
+          api.getDashboardStats(),
+          api.getJobs(),
+        ]);
+
+        setStats(statsData);
+        setJobs(jobsData.results || []);
+      } catch (err) {
+        setError(`Could not connect to the backend: ${err.message}`);
+      }
+    }
+
+    loadDashboard();
+  }, []);
+
+  async function handleResumeUpload(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setError("");
+    setMessage("");
+    setMatchResult(null);
+    setRecommendations([]);
+
+    const extension = file.name.split(".").pop().toLowerCase();
+
+    if (!["pdf", "docx"].includes(extension)) {
+      setError("Please upload a PDF or DOCX resume.");
+      event.target.value = "";
+      return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      setError("Your resume must be smaller than 10 MB.");
+      event.target.value = "";
+      return;
+    }
+
+    setResumeFile(file);
+    setLoading(true);
+
+    try {
+      const uploadData = await api.uploadResume(file);
+      setResumeText(uploadData.extracted_text);
+
+      const recommendationData = await api.getRecommendations(
+        uploadData.extracted_text
+      );
+
+      setRecommendations(recommendationData.results || []);
+      setMessage("Resume analyzed successfully. Your job recommendations are ready.");
+    } catch (err) {
+      setError(err.message);
+      setResumeFile(null);
+      setResumeText("");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleMatch() {
+    if (!resumeFile || !selectedJob) {
+      setError("Upload a resume and select a job before matching.");
+      return;
+    }
+
+    setError("");
+    setMatchResult(null);
+    setMatching(true);
+
+    try {
+      const result = await api.matchResume(resumeFile, selectedJob);
+      setMatchResult(result);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setMatching(false);
+    }
+  }
+
+  const selectedJobData = jobs.find(
+    (job) => job.job_id === selectedJob
+  );
+
+  const statusItems = Object.entries(
+    stats?.applications_by_status || {}
+  );
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brand-icon">C</div>
+          <div>
+            <h2>CareerMatch</h2>
+            <span>AI Career Platform</span>
+          </div>
+        </div>
+
+        <p className="nav-heading">WORKSPACE</p>
+
+        <a className="nav-link active" href="#dashboard">â–¦ Dashboard</a>
+        <a className="nav-link" href="#resume">â–¤ Resume Analysis</a>
+        <a className="nav-link" href="#recommendations">âœ§ Job Recommendations</a>
+        <a className="nav-link" href="#jobs">âŒ• Explore Jobs</a>
+
+        <div className="sidebar-bottom">
+          <div className="help-card">
+            <span className="help-icon">âœ¦</span>
+            <strong>CareerMatch AI</strong>
+            <p>Discover opportunities that match your skills.</p>
+          </div>
+          <span className="version">CareerMatch Â· v1.0</span>
+        </div>
+      </aside>
+
+      <main className="main-content" id="dashboard">
+        <header className="topbar">
+          <div>
+            <span className="eyebrow">CAREER WORKSPACE</span>
+            <h1>Resume Matching Dashboard</h1>
+            <p>Turn your skills into your next career opportunity.</p>
+          </div>
+          <div className="profile">
+            <div className="avatar">U</div>
+            <div>
+              <strong>Candidate</strong>
+              <span>Job Seeker</span>
+            </div>
+          </div>
+        </header>
+
+        {error && <div className="alert error">{error}</div>}
+        {message && <div className="alert success">{message}</div>}
+
+        <section className="stats-grid">
+          <StatCard
+            label="Available Jobs"
+            value={stats?.total_jobs ?? "â€”"}
+            icon="â–¤"
+          />
+          <StatCard
+            label="Candidates"
+            value={stats?.total_candidates ?? "â€”"}
+            icon="â™™"
+          />
+          <StatCard
+            label="Applications"
+            value={stats?.total_applications ?? "â€”"}
+            icon="â–£"
+          />
+          <StatCard
+            label="Job Categories"
+            value={new Set(jobs.map((job) => job.job_category)).size || "â€”"}
+            icon="âœ§"
+          />
+        </section>
+
+        <section className="section" id="resume">
+          <div className="section-heading">
+            <div>
+              <span className="eyebrow">START HERE</span>
+              <h2>Analyze your resume</h2>
+              <p>Upload your resume to discover matching job opportunities.</p>
+            </div>
+            <span className="step-pill">01 Â· Resume upload</span>
+          </div>
+
+          <label className="upload-box" htmlFor="resume-file">
+            <div className="upload-icon">â†‘</div>
+            <h3>{resumeFile ? resumeFile.name : "Upload your resume"}</h3>
+            <p>
+              {resumeFile
+                ? "Choose another file to replace this resume."
+                : "Drag your resume here or click to browse"}
+            </p>
+            <span className="upload-button">
+              {resumeFile ? "Change resume" : "Choose PDF or DOCX"}
+            </span>
+            <small>Maximum file size: 10 MB</small>
+            <input
+              id="resume-file"
+              type="file"
+              accept=".pdf,.docx"
+              onChange={handleResumeUpload}
+            />
+          </label>
+
+          {loading && (
+            <div className="loading">
+              <span className="spinner" />
+              Extracting resume text and finding matching jobs...
+            </div>
+          )}
+
+          {resumeText && !loading && (
+            <div className="resume-success">
+              <span className="success-check">âœ“</span>
+              <div>
+                <strong>Resume successfully processed</strong>
+                <p>{resumeText.length.toLocaleString()} characters extracted</p>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {recommendations.length > 0 && (
+          <section className="section" id="recommendations">
+            <div className="section-heading">
+              <div>
+                <span className="eyebrow">PERSONALIZED RESULTS</span>
+                <h2>Recommended jobs</h2>
+                <p>Ranked by overlap between your resume and job skills.</p>
+              </div>
+              <span className="result-count">
+                {recommendations.length} matches
+              </span>
+            </div>
+
+            <div className="recommendation-grid">
+              {recommendations.slice(0, 6).map((job) => (
+                <article className="job-card" key={job.job_id}>
+                  <div className="job-card-top">
+                    <div className="company-icon">
+                      {job.title?.charAt(0)?.toUpperCase() || "J"}
+                    </div>
+                    <span className="match-tag">
+                      {job.match_score}% skill overlap
+                    </span>
+                  </div>
+                  <h3>{job.title}</h3>
+                  <p className="job-category">{job.job_category}</p>
+                  <div className="job-meta">
+                    <span>âŒ– {job.location || "Location not specified"}</span>
+                    <span>â—· {job.experience_level || "Experience flexible"}</span>
+                  </div>
+                  <div className="skill-preview">
+                    {(job.matched_skills || []).slice(0, 4).map((skill) => (
+                      <span className="skill-chip" key={skill}>{skill}</span>
+                    ))}
+                  </div>
+                  <button
+                    className="outline-button"
+                    onClick={() => {
+                      setSelectedJob(job.job_id);
+                      document.getElementById("match-tool")?.scrollIntoView({
+                        behavior: "smooth",
+                      });
+                    }}
+                  >
+                    Analyze this job â†’
+                  </button>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section className="section" id="match-tool">
+          <div className="section-heading">
+            <div>
+              <span className="eyebrow">SKILL COMPARISON</span>
+              <h2>Check your job match</h2>
+              <p>Compare your uploaded resume with a specific job.</p>
+            </div>
+            <span className="step-pill">02 Â· Match analysis</span>
+          </div>
+
+          <div className="match-panel">
+            <div className="match-form">
+              <label htmlFor="job-select">Select a job opportunity</label>
+              <select
+                id="job-select"
+                value={selectedJob}
+                onChange={(event) => setSelectedJob(event.target.value)}
+              >
+                <option value="">Choose a job</option>
+                {jobs.map((job) => (
+                  <option key={job.job_id} value={job.job_id}>
+                    {job.title} â€” {job.location}
+                  </option>
+                ))}
+              </select>
+
+              {selectedJobData && (
+                <p className="selected-job">
+                  {selectedJobData.job_category} Â·{" "}
+                  {selectedJobData.experience_level}
+                </p>
+              )}
+
+              <button
+                className="primary-button"
+                onClick={handleMatch}
+                disabled={!resumeFile || !selectedJob || matching}
+              >
+                {matching ? "Analyzing..." : "Calculate my match"}
+              </button>
+              {!resumeFile && (
+                <small className="hint">Upload your resume first.</small>
+              )}
+            </div>
+
+            <div className="match-placeholder">
+              {matchResult ? (
+                <>
+                  <div
+                    className="score-circle"
+                    style={{
+                      "--score": `${matchResult.match_score}%`,
+                    }}
+                  >
+                    <div>
+                      <strong>{matchResult.match_score}%</strong>
+                      <span>Skill overlap</span>
+                    </div>
+                  </div>
+                  <h3>{matchResult.title}</h3>
+                  <p>Resume and job skill comparison complete.</p>
+                </>
+              ) : (
+                <>
+                  <div className="placeholder-icon">âœ§</div>
+                  <h3>Your match analysis appears here</h3>
+                  <p>Upload a resume and select a job to calculate skill overlap.</p>
+                </>
+              )}
+            </div>
+          </div>
+
+          {matchResult && (
+            <div className="skills-grid">
+              <SkillList
+                title="Matched skills"
+                skills={matchResult.matched_skills}
+                type="matched"
+              />
+              <SkillList
+                title="Skills to improve"
+                skills={matchResult.missing_skills}
+                type="missing"
+              />
+            </div>
+          )}
+
+          <p className="disclaimer">
+            Match percentages represent skill overlap in the resume text.
+            They are not validated AI hiring predictions.
+          </p>
+        </section>
+
+        <section className="section" id="jobs">
+          <div className="section-heading">
+            <div>
+              <span className="eyebrow">OPPORTUNITIES</span>
+              <h2>Explore available jobs</h2>
+              <p>Browse opportunities from your CareerMatch database.</p>
+            </div>
+            <span className="result-count">{jobs.length} jobs available</span>
+          </div>
+
+          <div className="job-list">
+            {jobs.slice(0, 8).map((job) => (
+              <div className="job-row" key={job.job_id}>
+                <div className="company-icon small">
+                  {job.title?.charAt(0)?.toUpperCase() || "J"}
+                </div>
+                <div className="job-row-info">
+                  <strong>{job.title}</strong>
+                  <span>
+                    {job.job_category} Â· {job.location} Â· {job.experience_level}
+                  </span>
+                </div>
+                <button
+                  className="text-button"
+                  onClick={() => {
+                    setSelectedJob(job.job_id);
+                    document.getElementById("match-tool")?.scrollIntoView({
+                      behavior: "smooth",
+                    });
+                  }}
+                >
+                  Check match â†’
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="section">
+          <div className="section-heading">
+            <div>
+              <span className="eyebrow">APPLICATION INSIGHTS</span>
+              <h2>Application overview</h2>
+              <p>Current application status distribution in the database.</p>
+            </div>
+          </div>
+          <div className="status-grid">
+            {statusItems.map(([status, count]) => (
+              <div className="status-card" key={status}>
+                <span>{status}</span>
+                <strong>{count.toLocaleString()}</strong>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <footer className="footer">
+          CareerMatch AI Â· Connecting skills with opportunities.
+        </footer>
+      </main>
+    </div>
+  );
+}
+
+function StatCard({ label, value, icon }) {
+  return (
+    <div className="stat-card">
+      <div className="stat-icon">{icon}</div>
+      <span>{label}</span>
+      <strong>{value.toLocaleString?.() ?? value}</strong>
+    </div>
+  );
+}
+
+function SkillList({ title, skills = [], type }) {
+  return (
+    <div className="skill-list-card">
+      <h3>{title} <span>{skills?.length || 0}</span></h3>
+      {skills?.length ? (
+        <div className="skill-list">
+          {skills.map((skill) => (
+            <span className={`skill-chip ${type}`} key={skill}>
+              {type === "matched" ? "âœ“" : "+"} {skill}
+            </span>
+          ))}
+        </div>
+      ) : (
+        <p className="empty-skills">No skills in this group.</p>
+      )}
+    </div>
+  );
+}
+
+export default App;
+
+========== .\frontend\src\components\MatchResult.jsx ==========
+export default function MatchResult({ result }) {
+  if (!result) {
+    return (
+      <section className="result-card empty-result">
+        <div className="empty-illustration">â—Ž</div>
+        <h2>Your match insights will appear here</h2>
+        <p>
+          Upload your resume, select a job and start your analysis
+          to see your matching score and missing skills.
+        </p>
+
+        <div className="empty-steps">
+          <span>01 Upload resume</span>
+          <span>02 Choose job</span>
+          <span>03 View results</span>
+        </div>
+      </section>
+    );
+  }
+
+  const score = Math.max(
+    0,
+    Math.min(100, Number(result.match_score) || 0)
+  );
+
+  const missingTerms = result.missing_terms || [];
+
+  return (
+    <section className="result-card">
+      <div className="result-heading">
+        <div>
+          <span className="eyebrow">ANALYSIS REPORT</span>
+          <h2>Your match results</h2>
+        </div>
+        <span className="completed-tag">âœ“ Completed</span>
+      </div>
+
+      <div className="score-section">
+        <div
+          className="score-circle"
+          style={{ "--score": `${score}%` }}
+        >
+          <div className="score-inner">
+            <strong>{score.toFixed(1)}%</strong>
+            <span>Match score</span>
+          </div>
+        </div>
+
+        <div className="score-description">
+          <h3>{result.job_role || "Selected job"}</h3>
+          <p>{result.company_name || "Company"}</p>
+          <span className="score-caption">
+            Resume and job description similarity
+          </span>
+        </div>
+      </div>
+
+      <div className="skills-section">
+        <h3>Skills to improve</h3>
+        <p>Important terms not identified in your resume:</p>
+
+        <div className="skill-tags">
+          {missingTerms.length > 0 ? (
+            missingTerms.map((term, index) => (
+              <span className="missing-skill" key={`${term}-${index}`}>
+                {term}
+              </span>
+            ))
+          ) : (
+            <span className="success-skill">
+              No missing terms were returned.
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="result-note">
+        <span>â“˜</span>
+        <p>
+          This score is based on text similarity between your resume
+          and the selected job description. It is a baseline matching
+          measure, not a validated hiring prediction.
+        </p>
+      </div>
+    </section>
+  );
+}
+
+========== .\frontend\src\services\api.js ==========
+
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000/api";
+
+async function request(endpoint, options = {}) {
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, options);
+
+  const contentType = response.headers.get("content-type") || "";
+  const data = contentType.includes("application/json")
+    ? await response.json()
+    : await response.text();
+
+  if (!response.ok) {
+    const message =
+      typeof data === "object"
+        ? data.error || data.detail || JSON.stringify(data)
+        : data || `Request failed (${response.status})`;
+
+    throw new Error(message);
+  }
+
+  return data;
+}
+
+export const api = {
+  getJobs: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return request(`/jobs/${query ? `?${query}` : ""}`);
+  },
+
+  getDashboardStats: () => request("/dashboard-stats/"),
+
+  uploadResume: (file) => {
+    const formData = new FormData();
+    formData.append("resume", file);
+
+    return request("/upload-resume/", {
+      method: "POST",
+      body: formData,
+    });
+  },
+
+  getRecommendations: (resumeText) =>
+    request("/recommendations/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ resume_text: resumeText }),
+    }),
+
+  matchResume: (file, jobId) => {
+    const formData = new FormData();
+    formData.append("resume", file);
+    formData.append("job_id", jobId);
+
+    return request("/match-resume/", {
+      method: "POST",
+      body: formData,
+    });
+  },
+};
+
+========== .\frontend\src\pages\Dashboard.jsx ==========
+import { useEffect, useState } from "react";
+import ResumeUpload from "../components/ResumeUpload";
+import MatchResult from "../components/MatchResult";
+import { getJobs, matchResume } from "../services/api";
+
+export default function Dashboard({ activePage }) {
+  const [jobs, setJobs] = useState([]);
+  const [loadingJobs, setLoadingJobs] = useState(true);
+  const [loadingMatch, setLoadingMatch] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState(null);
+  const [history, setHistory] = useState([]);
+
+  useEffect(() => {
+    async function loadJobs() {
+      try {
+        const data = await getJobs();
+        setJobs(data);
+        setError("");
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setLoadingJobs(false);
+      }
+    }
+
+    loadJobs();
+  }, []);
+
+  async function handleAnalyze(file, jobId) {
+    setLoadingMatch(true);
+    setError("");
+    setResult(null);
+
+    try {
+      const data = await matchResume(file, jobId);
+
+      setResult(data);
+
+      setHistory((previous) => [
+        {
+          id: Date.now(),
+          filename: file.name,
+          role: data.job_role,
+          score: Number(data.match_score) || 0,
+        },
+        ...previous,
+      ]);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoadingMatch(false);
+    }
+  }
+
+  const totalJobs = jobs.length;
+
+  if (activePage === "Jobs") {
+    return (
+      <div className="dashboard-content">
+        <div className="welcome-banner">
+          <div>
+            <span className="eyebrow">CAREER OPPORTUNITIES</span>
+            <h2>Explore available jobs</h2>
+            <p>Find an opportunity that matches your skills.</p>
+          </div>
+          <div className="banner-art">âœ§</div>
+        </div>
+
+        {loadingJobs ? (
+          <p className="info-message">Loading jobs...</p>
+        ) : (
+          <div className="jobs-grid">
+            {jobs.map((job) => (
+              <article className="job-card" key={job.id}>
+                <div className="company-symbol">
+                  {(job.company_name || "C").charAt(0)}
+                </div>
+                <h3>{job.job_role || job.title}</h3>
+                <p>{job.company_name || "Company"}</p>
+                <span>{job.location || "Location not specified"}</span>
+                <p className="job-description">
+                  {job.job_description || "Explore this job opportunity."}
+                </p>
+                <button
+                  onClick={() =>
+                    window.dispatchEvent(
+                      new CustomEvent("career-navigate", {
+                        detail: "Resume Matcher",
+                      })
+                    )
+                  }
+                >
+                  Match my resume â†’
+                </button>
+              </article>
+            ))}
+          </div>
+        )}
+
+        {!loadingJobs && jobs.length === 0 && (
+          <p className="info-message">No jobs are currently available.</p>
+        )}
+
+        {error && <p className="error-message">{error}</p>}
+      </div>
+    );
+  }
+
+  return (
+    <div className="dashboard-content">
+      <section className="welcome-banner">
+        <div>
+          <span className="eyebrow">YOUR CAREER, YOUR NEXT MOVE</span>
+          <h2>
+            Discover your <span>career potential.</span>
+          </h2>
+          <p>
+            Turn your resume into your next opportunity with
+            intelligent resume matching.
+          </p>
+        </div>
+
+        <div className="banner-art">
+          <div className="art-circle">âœ¦</div>
+          <div className="art-small-circle">âœ“</div>
+        </div>
+      </section>
+
+      <section className="stats-grid">
+        <div className="stat-card">
+          <div className="stat-icon blue">â–¤</div>
+          <div>
+            <span>Available jobs</span>
+            <strong>{loadingJobs ? "..." : totalJobs}</strong>
+            <small>From your job database</small>
+          </div>
+        </div>
+
+        <div className="stat-card">
+          <div className="stat-icon cyan">â—Ž</div>
+          <div>
+            <span>Resumes analyzed</span>
+            <strong>{history.length}</strong>
+            <small>This session</small>
+          </div>
+        </div>
+
+        <div className="stat-card">
+          <div className="stat-icon purple">âœ§</div>
+          <div>
+            <span>Latest match</span>
+            <strong>
+              {history.length
+                ? `${history[0].score.toFixed(1)}%`
+                : "--"}
+            </strong>
+            <small>Most recent analysis</small>
+          </div>
+        </div>
+      </section>
+
+      {error && <div className="error-message">{error}</div>}
+
+      {loadingJobs && (
+        <p className="info-message">Connecting to your job database...</p>
+      )}
+
+      <section className="analysis-grid">
+        <ResumeUpload
+          jobs={jobs}
+          loading={loadingMatch}
+          onAnalyze={handleAnalyze}
+        />
+
+        <MatchResult result={result} />
+      </section>
+
+      <section className="history-card">
+        <div className="history-heading">
+          <div>
+            <span className="eyebrow">ACTIVITY</span>
+            <h2>Recent resume analysis</h2>
+          </div>
+          <span className="history-count">{history.length} records</span>
+        </div>
+
+        {history.length === 0 ? (
+          <p className="empty-history">
+            Your completed resume analyses will appear here.
+          </p>
+        ) : (
+          history.map((item) => (
+            <div className="history-row" key={item.id}>
+              <div className="history-file-icon">PDF</div>
+              <div className="history-file-info">
+                <strong>{item.filename}</strong>
+                <span>{item.role || "Job analysis"}</span>
+              </div>
+              <strong className="history-score">
+                {item.score.toFixed(1)}%
+              </strong>
+            </div>
+          ))
+        )}
+      </section>
+    </div>
+  );
+}

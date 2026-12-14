@@ -3,11 +3,14 @@
 Django settings for CareerMatch-AI project.
 """
 
+import json
 import os
+from datetime import timedelta
 from pathlib import Path
 
 import dj_database_url
 from dotenv import load_dotenv
+from django.core.exceptions import ImproperlyConfigured
 
 
 # ==========================================
@@ -24,12 +27,15 @@ load_dotenv(BASE_DIR / ".env")
 # SECURITY
 # ==========================================
 
-SECRET_KEY = os.getenv(
-    "SECRET_KEY",
-    "django-insecure-careermatch-development-key"
-)
-
 DEBUG = os.getenv("DEBUG", "True").lower() == "true"
+SECRET_KEY = os.getenv("SECRET_KEY") or (
+    "django-insecure-careermatch-development-key-for-local-development-only"
+    if DEBUG else ""
+)
+if not SECRET_KEY:
+    raise ImproperlyConfigured("Set SECRET_KEY when DEBUG is disabled.")
+if not DEBUG and len(SECRET_KEY.encode("utf-8")) < 32:
+    raise ImproperlyConfigured("Production SECRET_KEY must be at least 32 bytes.")
 
 ALLOWED_HOSTS = [
     host.strip()
@@ -55,6 +61,7 @@ INSTALLED_APPS = [
 
     # Third-party applications
     "rest_framework",
+    "rest_framework_simplejwt.token_blacklist",
     "corsheaders",
 
     # CareerMatch application
@@ -184,11 +191,44 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # ==========================================
 
 REST_FRAMEWORK = {
+    "EXCEPTION_HANDLER": "jobmatcher.exceptions.api_exception_handler",
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ],
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.AllowAny",
     ],
 }
 
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=20),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+}
+
+RESUME_MATCH_WEIGHTS = json.loads(
+    os.getenv(
+        "RESUME_MATCH_WEIGHTS",
+        '{"required_skills":0.35,"preferred_skills":0.10,'
+        '"description_similarity":0.30,"resume_relevance":0.15,'
+        '"role_relevance":0.10,"experience_relevance":0.10}',
+    )
+)
+if (
+    not isinstance(RESUME_MATCH_WEIGHTS, dict)
+    or set(RESUME_MATCH_WEIGHTS) != {
+        "required_skills",
+        "preferred_skills",
+        "description_similarity",
+        "resume_relevance",
+        "role_relevance",
+        "experience_relevance",
+    }
+    or any(not isinstance(value, (int, float)) or value < 0 for value in RESUME_MATCH_WEIGHTS.values())
+    or not any(RESUME_MATCH_WEIGHTS.values())
+):
+    raise ImproperlyConfigured("RESUME_MATCH_WEIGHTS must be a non-empty map of non-negative numbers.")
 
 # ==========================================
 # CORS - REACT FRONTEND
@@ -203,19 +243,18 @@ CORS_ALLOWED_ORIGINS = [
     if origin.strip()
 ]
 
-
 # ==========================================
 # RESUME UPLOAD CONFIGURATION
 # ==========================================
 
 MEDIA_URL = "/media/"
 
-MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_ROOT_SETTING = Path(os.getenv("MEDIA_ROOT", str(BASE_DIR / "media")))
+MEDIA_ROOT = (
+    MEDIA_ROOT_SETTING if MEDIA_ROOT_SETTING.is_absolute()
+    else BASE_DIR / MEDIA_ROOT_SETTING
+).resolve()
 
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 
 FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-]
